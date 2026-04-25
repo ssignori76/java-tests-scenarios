@@ -1,21 +1,29 @@
 # Mock API Server
 
-Applicazione Java HTTP per test e simulazione di scenari di errore, ideale per demo Dynatrace.
+A lightweight Java HTTP server for testing and error-scenario simulation. Designed for Dynatrace demos: expose mock REST endpoints, toggle per-method failures at runtime, and stress the system CPU or memory on demand.
 
-## Quickstart (Linux)
+## Prerequisites
+
+- Linux x86_64 (the bundled JDK download targets this platform)
+- `curl` or `wget` (to download the JDK on first run)
+- `git`
+
+---
+
+## Quickstart
 
 ```bash
 git clone <repo-url>
 cd 3-layer-application
-./setup.sh            # scarica JDK 21 Temurin + compila il jar
-./scripts/start.sh    # avvia il server sulla porta 8888
+./setup.sh            # downloads Temurin JDK 21 into .jdk/ and builds the jar
+./scripts/start.sh    # starts the server on port 8888
 ```
 
-## Porta personalizzata
+### Custom port
 
 ```bash
 ./scripts/start.sh 9090
-# oppure
+# or
 make start PORT=9090
 ```
 
@@ -23,19 +31,21 @@ make start PORT=9090
 
 ## API Endpoints
 
-| Metodo | Path              | Risposta default |
-|--------|-------------------|------------------|
-| GET    | /api/resource     | 200 OK           |
-| POST   | /api/resource     | 200 OK           |
-| PUT    | /api/resource/1   | 200 OK           |
-| DELETE | /api/resource/1   | 200 OK           |
+The server exposes four mock endpoints, one per HTTP method:
 
-Esempio di risposta 200:
+| Method | Path            | Default response |
+|--------|-----------------|------------------|
+| GET    | /api/resource   | 200 OK           |
+| POST   | /api/resource   | 200 OK           |
+| PUT    | /api/resource/1 | 200 OK           |
+| DELETE | /api/resource/1 | 200 OK           |
+
+**200 response body:**
 ```json
 {"status":"ok","method":"GET","path":"/api/resource"}
 ```
 
-Esempio di risposta 500 (quando il flag è attivo):
+**500 response body** (when the feature flag for that method is enabled):
 ```json
 {"status":"error","method":"GET","path":"/api/resource","message":"Simulated failure (feature flag enabled)"}
 ```
@@ -44,128 +54,147 @@ Esempio di risposta 500 (quando il flag è attivo):
 
 ## Feature Flags
 
-Ogni metodo HTTP ha un feature flag indipendente. Quando attivato l'endpoint restituisce 500 invece di 200. I flag si gestiscono mentre il server è in esecuzione.
+Each HTTP method has an independent feature flag. When a flag is enabled, every request using that method returns 500 instead of 200. Flags are toggled at runtime via the admin API — no restart needed. **Flags reset to `false` when the server restarts** (they are in-memory only).
+
+### Admin endpoints
+
+```
+GET  /admin/flags                    returns the current state of all flags
+POST /admin/flags/enable?method=GET  enables 500 for GET
+POST /admin/flags/disable?method=GET restores 200 for GET
+```
+
+Supported values for `method`: `GET`, `POST`, `PUT`, `DELETE`
+
+### Examples
 
 ```bash
-# Stato di tutti i flag
+# Check all flags
 curl http://localhost:8888/admin/flags
 # {"GET":false,"POST":false,"PUT":false,"DELETE":false}
 
-# Abilita 500 per GET
+# Enable 500 for GET
 curl -X POST "http://localhost:8888/admin/flags/enable?method=GET"
 
-# Verifica
+# Verify
 curl http://localhost:8888/api/resource
-# → 500
+# HTTP 500 — {"status":"error",...}
 
-# Disabilita (torna a 200)
+# Restore 200 for GET
 curl -X POST "http://localhost:8888/admin/flags/disable?method=GET"
-```
 
-Metodi supportati: `GET`, `POST`, `PUT`, `DELETE`
+# Enable 500 for all methods at once
+for m in GET POST PUT DELETE; do
+  curl -s -X POST "http://localhost:8888/admin/flags/enable?method=$m"
+done
+```
 
 ---
 
 ## Traffic Simulator
 
-Invia 1 richiesta al secondo, ciclando tra i 4 metodi HTTP:
+Sends 1 request per second, cycling through GET → POST → PUT → DELETE → GET → …
 
 ```bash
-./scripts/traffic-simulator.sh          # porta 8888 (default)
-./scripts/traffic-simulator.sh 9090     # porta personalizzata
-make simulate
+./scripts/traffic-simulator.sh          # targets port 8888 (default)
+./scripts/traffic-simulator.sh 9090     # custom port
+make simulate PORT=9090
 ```
 
-Output esempio:
+Sample output:
 ```
 Traffic simulator started — 1 req/sec to http://localhost:8888 — CTRL+C to stop
 [10:23:45] GET /api/resource  →  200
-[10:23:46] POST /api/resource  →  200
+[10:23:46] POST /api/resource →  200
 [10:23:47] PUT /api/resource/1  →  500
 [10:23:48] DELETE /api/resource/1  →  200
 ```
 
 ---
 
-## Stress CPU
+## CPU Stress
 
-Occupa la CPU con calcoli intensivi su N thread (default = numero di core):
+Runs N threads in a tight math loop (sqrt + sin/cos), saturating the CPU.
 
 ```bash
-./scripts/stress-cpu.sh           # usa tutti i core
-./scripts/stress-cpu.sh 4         # usa 4 thread
+./scripts/stress-cpu.sh           # uses all available cores (default)
+./scripts/stress-cpu.sh 4         # uses 4 threads
 make stress-cpu THREADS=4
 ```
 
-CTRL+C per fermare.
+Press CTRL+C to stop.
 
 ---
 
-## Stress Memoria
+## Memory Stress
 
-Occupa la RAM del sistema fino alla percentuale indicata (default 80%):
+Allocates physical RAM up to the specified percentage of total system memory, then holds it until interrupted.
 
 ```bash
-./scripts/stress-memory.sh        # 80% della RAM totale
-./scripts/stress-memory.sh 90     # 90% della RAM totale
-./scripts/stress-memory.sh 50     # 50% della RAM totale
+./scripts/stress-memory.sh        # default: 80% of total RAM
+./scripts/stress-memory.sh 90     # 90% of total RAM
+./scripts/stress-memory.sh 50     # 50% of total RAM
 make stress-mem PERCENT=90
 ```
 
-Il processo legge la RAM fisica totale del SO, alloca blocchi da 64 MB fino alla soglia e rimane in attesa. CTRL+C per rilasciare.
+The script reads total physical RAM via the JVM (`OperatingSystemMXBean`), sets `-Xmx` accordingly, and allocates memory in 64 MB chunks touching every page to force real physical allocation.
 
-> **Attenzione**: valori superiori a 90% possono rendere il sistema instabile.
+> **Warning:** values above 90% may destabilize the system. The tool caps automatically at 95%.
 
-Output esempio (sistema con 8 GB):
+Sample output (16 GB system, target 10%):
 ```
-System RAM : 8192 MB
-Target     : 90% = 7372 MB
+System RAM : 16384 MB
+Target     : 10% = 1638 MB
 Chunk size : 64 MB
 Allocating... CTRL+C to release
-Allocated 64 MB / 7372 MB (0%)
-Allocated 128 MB / 7372 MB (1%)
+Allocated 64 MB / 1638 MB (3%)
+Allocated 128 MB / 1638 MB (7%)
 ...
 Target reached. Holding memory — CTRL+C to release
 ```
 
 ---
 
-## Makefile
+## Makefile reference
 
 ```bash
-make setup                  # ./setup.sh
-make start                  # porta 8888
-make start PORT=9090        # porta custom
-make simulate               # traffic simulator
-make simulate PORT=9090
-make stress-cpu             # tutti i core
-make stress-cpu THREADS=4
-make stress-mem             # 80% RAM
-make stress-mem PERCENT=90
-make clean
+make setup                  # run ./setup.sh
+make start                  # start server on port 8888
+make start PORT=9090        # start server on custom port
+make simulate               # traffic simulator (port 8888)
+make simulate PORT=9090     # traffic simulator (custom port)
+make stress-cpu             # CPU stress using all cores
+make stress-cpu THREADS=4   # CPU stress with 4 threads
+make stress-mem             # memory stress at 80%
+make stress-mem PERCENT=90  # memory stress at 90%
+make clean                  # remove build artifacts
 ```
 
 ---
 
-## Architettura
+## Architecture
 
 ```
-App.java              — entry point, avvia HttpServer sulla porta specificata
-FeatureFlags.java     — flag thread-safe (ConcurrentHashMap<String,AtomicBoolean>)
-MockApiHandler.java   — gestisce /api/* con routing per metodo HTTP
-AdminHandler.java     — gestisce /admin/flags/* per toggle flag a runtime
-StressCPU.java        — entry point stress CPU (thread pool con busy math)
-StressMemory.java     — entry point stress memoria (alloca fino a X% RAM fisica)
+App.java              — entry point; starts HttpServer on the specified port
+FeatureFlags.java     — thread-safe flag store (ConcurrentHashMap<String,AtomicBoolean>)
+MockApiHandler.java   — handles /api/*; routes by HTTP method; checks feature flags
+AdminHandler.java     — handles /admin/flags/*; toggles flags at runtime
+StressCPU.java        — standalone entry point; N threads doing busy-loop math
+StressMemory.java     — standalone entry point; allocates up to X% of physical RAM
 ```
 
-Il server usa `com.sun.net.httpserver.HttpServer` (built-in nel JDK), senza dipendenze esterne.
+Uses `com.sun.net.httpserver.HttpServer` (built into the JDK) — **no external dependencies**.
+
+### Repository layout
 
 ```
 3-layer-application/
-├── setup.sh                        scarica JDK 21 + compila
+├── setup.sh                   downloads Temurin JDK 21 for Linux x64 + builds jar
 ├── Makefile
-├── pom.xml
-├── mvnw                            Maven wrapper
+├── pom.xml                    Maven build (Java 21, no external deps)
+├── mvnw                       Maven wrapper
+├── .mvn/wrapper/
+│   └── maven-wrapper.properties
 ├── scripts/
 │   ├── start.sh
 │   ├── traffic-simulator.sh
@@ -179,3 +208,5 @@ Il server usa `com.sun.net.httpserver.HttpServer` (built-in nel JDK), senza dipe
     ├── StressCPU.java
     └── StressMemory.java
 ```
+
+The `.jdk/` directory (downloaded by `setup.sh`) and the `target/` build output are git-ignored.
