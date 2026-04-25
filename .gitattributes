@@ -1,0 +1,4 @@
+# Ensure shell scripts always have LF line endings on all platforms
+*.sh text eol=lf
+mvnw text eol=lf
+Makefile text eol=lf
