@@ -25,9 +25,10 @@ public class MockApiHandler implements HttpHandler {
 
         boolean fail = flags.isEnabled(method);
         int status = fail ? 500 : 200;
+        String escapedPath = jsonEscape(path);
         String body = fail
-            ? String.format("{\"status\":\"error\",\"method\":\"%s\",\"path\":\"%s\",\"message\":\"Simulated failure (feature flag enabled)\"}", method, path)
-            : String.format("{\"status\":\"ok\",\"method\":\"%s\",\"path\":\"%s\"}", method, path);
+            ? String.format("{\"status\":\"error\",\"method\":\"%s\",\"path\":\"%s\",\"message\":\"Simulated failure (feature flag enabled)\"}", method, escapedPath)
+            : String.format("{\"status\":\"ok\",\"method\":\"%s\",\"path\":\"%s\"}", method, escapedPath);
 
         send(exchange, status, body);
     }
@@ -35,9 +36,18 @@ public class MockApiHandler implements HttpHandler {
     private void send(HttpExchange exchange, int status, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", "application/json");
-        exchange.sendResponseHeaders(status, bytes.length);
-        try (OutputStream os = exchange.getResponseBody()) {
-            os.write(bytes);
+        try {
+            exchange.sendResponseHeaders(status, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        } finally {
+            exchange.close();
         }
+    }
+
+    private static String jsonEscape(String s) {
+        return s.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
     }
 }

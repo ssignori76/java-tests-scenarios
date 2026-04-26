@@ -14,11 +14,18 @@ if [ ! -f "$JAR" ]; then
     exit 1
 fi
 
-# Set JVM heap to total physical RAM so it can reach the target percentage
-TOTAL_RAM_MB=$(free -m 2>/dev/null | awk '/^Mem:/{print $2}')
+# /proc/meminfo is more reliable than 'free' (available on all Linux kernels)
+TOTAL_RAM_MB=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo 2>/dev/null)
 if [ -z "$TOTAL_RAM_MB" ]; then
-    echo "WARNING: could not detect system RAM via 'free', using 4096 MB as fallback"
+    TOTAL_RAM_MB=$(free -m 2>/dev/null | awk '/^Mem:/{print $2}')
+fi
+if [ -z "$TOTAL_RAM_MB" ]; then
+    echo "WARNING: could not detect system RAM, using 4096 MB as fallback"
     TOTAL_RAM_MB=4096
 fi
 
-exec "$JAVA_CMD" -Xmx${TOTAL_RAM_MB}m -cp "$JAR" com.demo.StressMemory "$PERCENT"
+# Add 10% overhead so the JVM heap cap is above the target allocation
+# (JVM needs ~200-500 MB for its own internals: stacks, metaspace, code cache)
+XMX_MB=$(( TOTAL_RAM_MB * 11 / 10 ))
+
+exec "$JAVA_CMD" -Xmx${XMX_MB}m -cp "$JAR" com.demo.StressMemory "$PERCENT"

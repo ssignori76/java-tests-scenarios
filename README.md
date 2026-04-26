@@ -27,6 +27,15 @@ cd 3-layer-application
 make start PORT=9090
 ```
 
+### Building with system Java (non-Linux or Java already installed)
+
+If you are on macOS or already have Java 21 installed, skip `setup.sh` and build directly:
+
+```bash
+./mvnw package -DskipTests
+./scripts/start.sh
+```
+
 ---
 
 ## API Endpoints
@@ -65,6 +74,8 @@ POST /admin/flags/disable?method=GET restores 200 for GET
 ```
 
 Supported values for `method`: `GET`, `POST`, `PUT`, `DELETE`
+
+> **Security note:** the `/admin/flags` endpoint is unauthenticated and co-hosted on the same port as the API. Do not expose this port on a public network during demos.
 
 ### Examples
 
@@ -137,7 +148,7 @@ Allocates physical RAM up to the specified percentage of total system memory, th
 make stress-mem PERCENT=90
 ```
 
-The script reads total physical RAM via the JVM (`OperatingSystemMXBean`), sets `-Xmx` accordingly, and allocates memory in 64 MB chunks touching every page to force real physical allocation.
+The shell script reads total physical RAM from `/proc/meminfo`, then sets `-Xmx` to 110% of that value to give the JVM enough headroom for its own internals (stacks, metaspace, code cache). Inside the JVM, `OperatingSystemMXBean` reads the same total RAM to compute the target allocation. Memory is allocated in 64 MB chunks with every page touched to force real physical allocation (no lazy mapping).
 
 > **Warning:** values above 90% may destabilize the system. The tool caps automatically at 95%.
 

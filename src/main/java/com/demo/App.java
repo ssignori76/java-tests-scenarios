@@ -6,6 +6,8 @@ import java.net.InetSocketAddress;
 import java.util.concurrent.Executors;
 
 public class App {
+    private static final int THREAD_POOL_SIZE = 10;
+
     public static void main(String[] args) throws IOException {
         int port = 8888;
         if (args.length > 0) {
@@ -20,8 +22,13 @@ public class App {
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
         server.createContext("/api/", new MockApiHandler(flags));
         server.createContext("/admin/", new AdminHandler(flags));
-        server.setExecutor(Executors.newFixedThreadPool(10));
+        server.setExecutor(Executors.newFixedThreadPool(THREAD_POOL_SIZE));
         server.start();
+
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            System.out.println("Shutting down...");
+            server.stop(1);
+        }));
 
         System.out.println("Mock API Server started on port " + port);
         System.out.println("  GET    http://localhost:" + port + "/api/resource");

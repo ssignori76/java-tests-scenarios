@@ -51,7 +51,7 @@ public class StressMemory {
                 held.add(chunk);
                 allocatedBytes += chunkSize;
                 long allocMB = allocatedBytes / (1024 * 1024);
-                int pct = (int) (allocMB * 100 / targetMB);
+                int pct = targetMB > 0 ? (int) (allocMB * 100 / targetMB) : 100;
                 System.out.printf("Allocated %d MB / %d MB (%d%%)%n", allocMB, targetMB, pct);
             } catch (OutOfMemoryError e) {
                 System.err.println("OutOfMemoryError — increase -Xmx or reduce the percentage");

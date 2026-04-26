@@ -14,8 +14,5 @@ if [ ! -f "$JAR" ]; then
     exit 1
 fi
 
-if [ "$THREADS" -eq 0 ] 2>/dev/null; then
-    exec "$JAVA_CMD" -cp "$JAR" com.demo.StressCPU
-else
-    exec "$JAVA_CMD" -cp "$JAR" com.demo.StressCPU "$THREADS"
-fi
+# Pass $THREADS directly; StressCPU defaults to availableProcessors() when 0 or invalid
+exec "$JAVA_CMD" -cp "$JAR" com.demo.StressCPU "$THREADS"

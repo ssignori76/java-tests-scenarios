@@ -22,11 +22,15 @@ public class FeatureFlags {
     }
 
     public void enable(String method) {
-        flags.get(method).set(true);
+        AtomicBoolean flag = flags.get(method);
+        if (flag == null) throw new IllegalArgumentException("Unknown method: " + method);
+        flag.set(true);
     }
 
     public void disable(String method) {
-        flags.get(method).set(false);
+        AtomicBoolean flag = flags.get(method);
+        if (flag == null) throw new IllegalArgumentException("Unknown method: " + method);
+        flag.set(false);
     }
 
     public boolean isEnabled(String method) {
